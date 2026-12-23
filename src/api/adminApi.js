@@ -107,4 +107,19 @@ export const adminApi = {
     link.remove();
     window.URL.revokeObjectURL(url);
   },
+
+  // Live Classroom (WebRTC)
+  getLiveSessions: () => apiClient.get('/admin/live-sessions').then((r) => r.data.data),
+  startLiveSession: (payload) =>
+    apiClient.post('/admin/live-sessions/start', payload).then((r) => r.data.data),
+  stopLiveSession: (id) =>
+    apiClient.post(`/admin/live-sessions/${id}/stop`).then((r) => r.data.data),
+  updateLiveMediaState: (id, payload) =>
+    apiClient.patch(`/admin/live-sessions/${id}/media-state`, payload).then((r) => r.data.data),
+  getLiveParticipants: (id) =>
+    apiClient.get(`/admin/live-sessions/${id}/participants`).then((r) => r.data.data),
+  sendLiveSignal: (id, payload) =>
+    apiClient.post(`/live-sessions/${id}/signal`, payload).then((r) => r.data.data),
+  pollLiveSignals: (id) =>
+    apiClient.get(`/live-sessions/${id}/signals`, { params: { peerId: 'admin' } }).then((r) => r.data.data),
 };

@@ -31,16 +31,24 @@ export function DashboardPage() {
   const recentResults = data?.recentResults || [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="animate-fade-up space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-gradient-to-r from-brand-600 to-indigo-700 p-6 text-white shadow-lg">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Admin Overview</h2>
-          <p className="text-sm text-slate-500">Monitor students, quizzes, results, and study resources.</p>
+          <h2 className="text-2xl font-extrabold">Admin Overview</h2>
+          <p className="mt-1 text-sm text-indigo-100">
+            Monitor students, quizzes, typing reports, results, and study resources.
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/typing"
+            className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold text-white backdrop-blur hover:bg-white/25"
+          >
+            Typing Reports
+          </Link>
           <Link
             to="/quizzes"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-indigo-700 shadow-sm hover:bg-indigo-50"
           >
             Manage Quizzes <ArrowRight className="h-4 w-4" />
           </Link>

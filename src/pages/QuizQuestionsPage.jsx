@@ -86,7 +86,7 @@ export function QuizQuestionsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="animate-fade-up space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link to="/quizzes" className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600">

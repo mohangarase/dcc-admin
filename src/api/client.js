@@ -13,6 +13,13 @@ export function resolveMediaUrl(path) {
   return path;
 }
 
+export function resolveSocketOrigin() {
+  if (API_BASE_URL.startsWith('http')) {
+    return API_BASE_URL.replace(/\/api\/?$/, '');
+  }
+  return window.location.origin;
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 20000,

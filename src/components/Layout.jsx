@@ -15,6 +15,7 @@ import {
   Sun,
   Moon,
   Keyboard,
+  Video,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -25,6 +26,7 @@ const navItems = [
   { to: '/categories', label: 'Categories', icon: FolderTree },
   { to: '/quizzes', label: 'Quizzes & MCQs', icon: ClipboardList },
   { to: '/typing', label: 'Typing Reports', icon: Keyboard },
+  { to: '/live-classroom', label: 'Live Classroom', icon: Video },
   { to: '/results', label: 'Results & Export', icon: Award },
   { to: '/materials', label: 'Study Materials', icon: FileText },
   { to: '/announcements', label: 'Announcements', icon: Megaphone },
@@ -111,7 +113,7 @@ export function Layout() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:px-8">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 lg:px-8">
           <button
             onClick={() => setSidebarOpen(true)}
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
