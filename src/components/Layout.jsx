@@ -63,8 +63,8 @@ export function Layout() {
               <GraduationCap className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-sm font-bold tracking-wide text-white">DCC ADMIN</p>
-              <p className="text-xs text-slate-400">Dakshita Computer Center</p>
+              <p className="text-sm font-bold tracking-wide text-white">Dhakshita Computer Center</p>
+              <p className="text-xs text-slate-400">Admin Panel</p>
             </div>
           </div>
           <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400">
@@ -120,7 +120,7 @@ export function Layout() {
           </button>
           <div className="hidden lg:block">
             <h1 className="text-sm font-medium text-slate-500">
-              Dakshita Computer Center — Management Console
+              Dhakshita Computer Center Admin
             </h1>
           </div>
           <div className="flex items-center gap-3">
