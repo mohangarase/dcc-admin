@@ -1,0 +1,84 @@
+import apiClient from './client';
+
+export const adminApi = {
+  // Auth
+  login: (payload) => apiClient.post('/auth/login', payload).then((r) => r.data),
+
+  // Dashboard
+  getDashboard: () => apiClient.get('/admin/dashboard').then((r) => r.data.data),
+
+  // Students
+  getStudents: (params) => apiClient.get('/admin/students', { params }).then((r) => r.data.data),
+  createStudent: (payload) => apiClient.post('/admin/students', payload).then((r) => r.data),
+  getStudentDetails: (id) => apiClient.get(`/admin/students/${id}`).then((r) => r.data.data),
+  updateStudentStatus: (id, isActive) =>
+    apiClient.patch(`/admin/students/${id}/status`, { isActive }).then((r) => r.data),
+
+  // Categories
+  getCategories: () => apiClient.get('/admin/categories').then((r) => r.data.data),
+  createCategory: (payload) => apiClient.post('/admin/categories', payload).then((r) => r.data),
+  updateCategory: (id, payload) => apiClient.put(`/admin/categories/${id}`, payload).then((r) => r.data),
+  deleteCategory: (id) => apiClient.delete(`/admin/categories/${id}`).then((r) => r.data),
+
+  // Quizzes & Questions
+  getQuizzes: (params) => apiClient.get('/admin/quizzes', { params }).then((r) => r.data.data),
+  createQuiz: (payload) => apiClient.post('/admin/quizzes', payload).then((r) => r.data),
+  updateQuiz: (id, payload) => apiClient.put(`/admin/quizzes/${id}`, payload).then((r) => r.data),
+  togglePublishQuiz: (id, isPublished) =>
+    apiClient.patch(`/admin/quizzes/${id}/publish`, { isPublished }).then((r) => r.data),
+  deleteQuiz: (id) => apiClient.delete(`/admin/quizzes/${id}`).then((r) => r.data),
+
+  getQuizQuestions: (quizId) =>
+    apiClient.get(`/admin/quizzes/${quizId}/questions`).then((r) => r.data.data),
+  addQuestion: (quizId, payload) =>
+    apiClient.post(`/admin/quizzes/${quizId}/questions`, payload).then((r) => r.data),
+  updateQuestion: (quizId, questionId, payload) =>
+    apiClient.put(`/admin/quizzes/${quizId}/questions/${questionId}`, payload).then((r) => r.data),
+  deleteQuestion: (quizId, questionId) =>
+    apiClient.delete(`/admin/quizzes/${quizId}/questions/${questionId}`).then((r) => r.data),
+
+  // Results & Exports
+  getResults: (params) => apiClient.get('/admin/results', { params }).then((r) => r.data.data),
+  getResultDetail: (id) => apiClient.get(`/results/${id}`).then((r) => r.data.data),
+  exportResults: async (params) => {
+    const response = await apiClient.get('/admin/results/export', {
+      params,
+      responseType: 'blob',
+    });
+    const ext = params.format === 'xlsx' ? 'xlsx' : 'csv';
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `dcc-quiz-results.${ext}`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  // Study Materials
+  getStudyMaterials: (params) =>
+    apiClient.get('/admin/study-materials', { params }).then((r) => r.data.data),
+  createStudyMaterial: (formData) =>
+    apiClient
+      .post('/admin/study-materials', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data),
+  updateStudyMaterial: (id, formData) =>
+    apiClient
+      .put(`/admin/study-materials/${id}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data),
+  deleteStudyMaterial: (id) =>
+    apiClient.delete(`/admin/study-materials/${id}`).then((r) => r.data),
+
+  // Announcements
+  getAnnouncements: () => apiClient.get('/admin/announcements').then((r) => r.data.data),
+  createAnnouncement: (payload) =>
+    apiClient.post('/admin/announcements', payload).then((r) => r.data),
+  updateAnnouncement: (id, payload) =>
+    apiClient.put(`/admin/announcements/${id}`, payload).then((r) => r.data),
+  deleteAnnouncement: (id) => apiClient.delete(`/admin/announcements/${id}`).then((r) => r.data),
+};
