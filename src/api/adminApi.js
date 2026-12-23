@@ -81,4 +81,30 @@ export const adminApi = {
   updateAnnouncement: (id, payload) =>
     apiClient.put(`/admin/announcements/${id}`, payload).then((r) => r.data),
   deleteAnnouncement: (id) => apiClient.delete(`/admin/announcements/${id}`).then((r) => r.data),
+
+  // Typing Practice & Reports
+  getTypingParagraphs: () => apiClient.get('/admin/typing/paragraphs').then((r) => r.data.data),
+  createTypingParagraph: (payload) =>
+    apiClient.post('/admin/typing/paragraphs', payload).then((r) => r.data),
+  updateTypingParagraph: (id, payload) =>
+    apiClient.put(`/admin/typing/paragraphs/${id}`, payload).then((r) => r.data),
+  deleteTypingParagraph: (id) =>
+    apiClient.delete(`/admin/typing/paragraphs/${id}`).then((r) => r.data),
+  getTypingResults: (params) =>
+    apiClient.get('/admin/typing/results', { params }).then((r) => r.data.data),
+  exportTypingResults: async (params) => {
+    const response = await apiClient.get('/admin/typing/results/export', {
+      params,
+      responseType: 'blob',
+    });
+    const ext = params.format === 'xlsx' ? 'xlsx' : 'csv';
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `dcc-typing-reports.${ext}`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };

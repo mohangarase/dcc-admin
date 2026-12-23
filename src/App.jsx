@@ -11,6 +11,7 @@ import { QuizQuestionsPage } from './pages/QuizQuestionsPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { StudyMaterialsPage } from './pages/StudyMaterialsPage';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
+import { TypingPage } from './pages/TypingPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -40,6 +41,7 @@ export default function App() {
               <Route path="categories" element={<CategoriesPage />} />
               <Route path="quizzes" element={<QuizzesPage />} />
               <Route path="quizzes/:quizId/questions" element={<QuizQuestionsPage />} />
+              <Route path="typing" element={<TypingPage />} />
               <Route path="results" element={<ResultsPage />} />
               <Route path="materials" element={<StudyMaterialsPage />} />
               <Route path="announcements" element={<AnnouncementsPage />} />

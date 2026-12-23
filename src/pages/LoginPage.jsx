@@ -9,8 +9,8 @@ export function LoginPage() {
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
-  const [mobile, setMobile] = useState('9999999999');
-  const [password, setPassword] = useState('Admin@1234');
+  const [mobile, setMobile] = useState('1234567890');
+  const [password, setPassword] = useState('12345678');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -93,8 +93,8 @@ export function LoginPage() {
         </form>
 
         <div className="mt-5 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-          Default seed admin: <span className="font-semibold text-slate-700">9999999999</span> /{' '}
-          <span className="font-semibold text-slate-700">Admin@1234</span>
+          Default seed admin: <span className="font-semibold text-slate-700">1234567890</span> /{' '}
+          <span className="font-semibold text-slate-700">12345678</span>
         </div>
       </div>
     </div>
