@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, FileText, ExternalLink, Pencil } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { resolveMediaUrl } from '../api/client';
 import { Modal } from '../components/Modal';
 
 export function StudyMaterialsPage() {
@@ -131,7 +132,7 @@ export function StudyMaterialsPage() {
               </div>
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                 <a
-                  href={m.fileUrl}
+                  href={resolveMediaUrl(m.fileUrl)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
