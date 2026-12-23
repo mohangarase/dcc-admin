@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? 'https://dcc-backend-eight.vercel.app/api' : '/api');
 
 export function resolveMediaUrl(path) {
   if (!path) return '';
