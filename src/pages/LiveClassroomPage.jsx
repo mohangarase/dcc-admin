@@ -15,6 +15,8 @@ import {
   Clock,
   AlertCircle,
   Wifi,
+  CheckCircle2,
+  Eye,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { resolveSocketOrigin } from '../api/client';
@@ -23,6 +25,11 @@ const FALLBACK_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
+
+const inputClass =
+  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20';
+
+const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-700';
 
 function formatDuration(seconds) {
   const hrs = Math.floor(seconds / 3600);
@@ -43,27 +50,29 @@ export function LiveClassroomPage() {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
 
-  // Form inputs for new live class
+  // Form inputs
   const [title, setTitle] = useState('DCC Live Practical Class');
   const [description, setDescription] = useState('');
 
-  // Media controls & device list
+  // Media controls & preview
   const [videoDevices, setVideoDevices] = useState([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const [previewActive, setPreviewActive] = useState(false);
   const [webcamEnabled, setWebcamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
   const [screenShareEnabled, setScreenShareEnabled] = useState(false);
-  const [signalingMode, setSignalingMode] = useState('Connecting...');
+  const [signalingMode, setSignalingMode] = useState('Standby');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
-  // Refs for WebRTC objects
+  // Refs for WebRTC
+  const previewVideoRef = useRef(null);
   const localVideoRef = useRef(null);
   const localScreenRef = useRef(null);
   const cameraStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
   const socketRef = useRef(null);
   const socketConnectedRef = useRef(false);
-  const peersRef = useRef(new Map()); // peerId -> { pc, iceQueue, screenSenders }
+  const peersRef = useRef(new Map());
   const activeSessionRef = useRef(null);
   const iceServersRef = useRef(FALLBACK_ICE_SERVERS);
 
@@ -92,7 +101,7 @@ export function LiveClassroomPage() {
         setSelectedDeviceId(cams[0].deviceId);
       }
     } catch (_err) {
-      // Permission might not be granted yet
+      // Ignore permission pending
     }
   }, [selectedDeviceId]);
 
@@ -115,7 +124,18 @@ export function LiveClassroomPage() {
     fetchSessions();
   }, [refreshVideoDevices, fetchSessions]);
 
-  // Live session elapsed clock
+  // Attach camera stream to whichever video element is mounted
+  useEffect(() => {
+    if (cameraStreamRef.current) {
+      if (activeSession && localVideoRef.current) {
+        localVideoRef.current.srcObject = cameraStreamRef.current;
+      } else if (!activeSession && previewVideoRef.current && previewActive) {
+        previewVideoRef.current.srcObject = cameraStreamRef.current;
+      }
+    }
+  }, [activeSession, previewActive]);
+
+  // Live duration clock
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'live') {
       setElapsedSeconds(0);
@@ -181,7 +201,6 @@ export function LiveClassroomPage() {
           return;
         }
       }
-      // REST fallback (works on Vercel Serverless & when Socket.IO is unavailable)
       await adminApi.sendLiveSignal(sessionId, {
         fromPeerId: 'admin',
         toPeerId,
@@ -234,7 +253,6 @@ export function LiveClassroomPage() {
       if (!sessionId || !peerId) return;
       const existing = peersRef.current.get(peerId);
       if (existing && ['connected', 'connecting', 'new'].includes(existing.pc.connectionState)) {
-        // Already exists; send fresh offer only if caller asks via renegotiation
         return;
       }
       if (existing) {
@@ -245,14 +263,12 @@ export function LiveClassroomPage() {
       const entry = { pc, iceQueue: [], screenSenders: [] };
       peersRef.current.set(peerId, entry);
 
-      // Attach camera & mic tracks
       if (cameraStreamRef.current) {
         for (const track of cameraStreamRef.current.getTracks()) {
           pc.addTrack(track, cameraStreamRef.current);
         }
       }
 
-      // Attach screen share tracks if currently active
       if (screenStreamRef.current) {
         for (const track of screenStreamRef.current.getTracks()) {
           const sender = pc.addTrack(track, screenStreamRef.current);
@@ -309,7 +325,7 @@ export function LiveClassroomPage() {
     }
   }, []);
 
-  // Connect Socket.IO + REST fallback poller while a live session is active
+  // Connect Socket.IO + REST poller while live session is active
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'live') {
       if (socketRef.current) {
@@ -370,7 +386,6 @@ export function LiveClassroomPage() {
       handleViewerIceCandidate(fromPeerId, candidate);
     });
 
-    // REST signal + participant polling keeps WebRTC working even on serverless backends
     let cancelled = false;
     const pollInterval = setInterval(async () => {
       if (cancelled || !activeSessionRef.current) return;
@@ -427,7 +442,9 @@ export function LiveClassroomPage() {
       screenStreamRef.current = null;
     }
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
+    if (previewVideoRef.current) previewVideoRef.current.srcObject = null;
     if (localScreenRef.current) localScreenRef.current.srcObject = null;
+    setPreviewActive(false);
     setScreenShareEnabled(false);
   }, []);
 
@@ -451,7 +468,6 @@ export function LiveClassroomPage() {
       await refreshVideoDevices();
       return stream;
     } catch (_err) {
-      // Fallback if camera or mic is missing
       try {
         const videoOnly = await navigator.mediaDevices.getUserMedia({ video: videoConstraint });
         await refreshVideoDevices();
@@ -466,32 +482,64 @@ export function LiveClassroomPage() {
     }
   }
 
+  async function handleTogglePreview() {
+    setError('');
+    if (previewActive) {
+      stopLocalMediaStreams();
+      return;
+    }
+    try {
+      const stream = await acquireCameraAndMic();
+      if (!stream) {
+        setError('No webcam or microphone found. You can still start the class and share your PC screen.');
+        return;
+      }
+      cameraStreamRef.current = stream;
+      setPreviewActive(true);
+      setWebcamEnabled(stream.getVideoTracks().length > 0);
+      setMicEnabled(stream.getAudioTracks().length > 0);
+      if (previewVideoRef.current) {
+        previewVideoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      setError(err.message || 'Camera permission denied');
+    }
+  }
+
   async function handleStartSession(e) {
     e.preventDefault();
     setError('');
     setStarting(true);
 
     try {
-      const stream = await acquireCameraAndMic();
+      let stream = cameraStreamRef.current;
+      if (!stream) {
+        stream = await acquireCameraAndMic();
+      }
+
       if (stream) {
         cameraStreamRef.current = stream;
+        stream.getVideoTracks().forEach((t) => {
+          t.enabled = webcamEnabled;
+        });
+        stream.getAudioTracks().forEach((t) => {
+          t.enabled = micEnabled;
+        });
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
         }
-        const hasVideo = stream.getVideoTracks().length > 0;
-        const hasAudio = stream.getAudioTracks().length > 0;
-        setWebcamEnabled(hasVideo);
-        setMicEnabled(hasAudio);
-      } else {
-        setWebcamEnabled(false);
-        setMicEnabled(false);
       }
+
+      const finalCam = Boolean(stream?.getVideoTracks().length && webcamEnabled);
+      const finalMic = Boolean(stream?.getAudioTracks().length && micEnabled);
+      setWebcamEnabled(finalCam);
+      setMicEnabled(finalMic);
 
       const data = await adminApi.startLiveSession({
         title: title.trim() || 'DCC Live Practical Class',
         description: description.trim(),
-        webcamEnabled: Boolean(stream?.getVideoTracks().length),
-        micEnabled: Boolean(stream?.getAudioTracks().length),
+        webcamEnabled: finalCam,
+        micEnabled: finalMic,
         screenShareEnabled: false,
       });
 
@@ -499,8 +547,8 @@ export function LiveClassroomPage() {
       setActiveSession(data.session);
       setParticipants([]);
       await syncMediaStateToServer(data.session._id, {
-        webcamEnabled: Boolean(stream?.getVideoTracks().length),
-        micEnabled: Boolean(stream?.getAudioTracks().length),
+        webcamEnabled: finalCam,
+        micEnabled: finalMic,
         screenShareEnabled: false,
         streamMeta: { cameraStreamId: stream?.id || '', screenStreamId: '' },
       });
@@ -516,19 +564,21 @@ export function LiveClassroomPage() {
   async function handleResumeBroadcast(session) {
     setError('');
     try {
-      const stream = await acquireCameraAndMic();
+      const stream = cameraStreamRef.current || (await acquireCameraAndMic());
       if (stream) {
         cameraStreamRef.current = stream;
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
         }
       }
-      setWebcamEnabled(Boolean(stream?.getVideoTracks().length));
-      setMicEnabled(Boolean(stream?.getAudioTracks().length));
+      const hasCam = Boolean(stream?.getVideoTracks().length);
+      const hasMic = Boolean(stream?.getAudioTracks().length);
+      setWebcamEnabled(hasCam);
+      setMicEnabled(hasMic);
       setActiveSession(session);
       await syncMediaStateToServer(session._id, {
-        webcamEnabled: Boolean(stream?.getVideoTracks().length),
-        micEnabled: Boolean(stream?.getAudioTracks().length),
+        webcamEnabled: hasCam,
+        micEnabled: hasMic,
         screenShareEnabled: false,
         streamMeta: { cameraStreamId: stream?.id || '', screenStreamId: '' },
       });
@@ -603,8 +653,10 @@ export function LiveClassroomPage() {
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = cameraStreamRef.current;
       }
+      if (previewVideoRef.current) {
+        previewVideoRef.current.srcObject = cameraStreamRef.current;
+      }
 
-      // Seamlessly swap track in every active student RTCPeerConnection
       for (const entry of peersRef.current.values()) {
         const videoSender = entry.pc
           .getSenders()
@@ -683,7 +735,6 @@ export function LiveClassroomPage() {
         },
       });
 
-      // Add screen track to all connected students and renegotiate
       for (const [peerId, entry] of peersRef.current.entries()) {
         for (const track of displayStream.getTracks()) {
           const sender = entry.pc.addTrack(track, displayStream);
@@ -699,30 +750,35 @@ export function LiveClassroomPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="animate-fade-up space-y-6">
+      {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Live Classroom Studio (WebRTC)
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Broadcast your webcam, microphone, and PC screen directly to students in real time.
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-brand-600">
+            <Video className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Live Classroom Studio</h1>
+            <p className="text-sm text-slate-500">
+              Start a live WebRTC class with your Webcam, Mic &amp; PC Screen Share.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold ${
               activeSession
-                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
-                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                : 'bg-slate-100 text-slate-600 border border-slate-200'
             }`}
           >
-            <Radio className={`h-3.5 w-3.5 ${activeSession ? 'animate-pulse' : ''}`} />
-            {activeSession ? `LIVE • ${formatDuration(elapsedSeconds)}` : 'Offline'}
+            <Radio className={`h-3.5 w-3.5 ${activeSession ? 'animate-pulse text-rose-600' : ''}`} />
+            {activeSession ? `LIVE • ${formatDuration(elapsedSeconds)}` : 'Studio Offline'}
           </span>
+
           {activeSession && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">
               <Wifi className="h-3.5 w-3.5" /> {signalingMode}
             </span>
           )}
@@ -730,109 +786,243 @@ export function LiveClassroomPage() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
+      {/* Setup Mode vs Active Studio Mode */}
       {!activeSession ? (
-        <form onSubmit={handleStartSession} className="card p-6 space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600/10 text-brand-600">
-              <Video className="h-6 w-6" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Start a New Live Class Session
-              </h2>
-              <p className="text-xs text-slate-500">
-                Students on the Web Portal will immediately see your live stream and join view-only.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="label">Class Title</label>
-              <input
-                type="text"
-                className="input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. MS Excel Formulas & Practical"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="label">Webcam Device</label>
-              <select
-                className="input"
-                value={selectedDeviceId}
-                onChange={(e) => setSelectedDeviceId(e.target.value)}
+        <div className="space-y-6">
+          {/* Quick Step Guide */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[
+              {
+                step: 'Step 1',
+                title: 'Name Your Live Class',
+                desc: 'Enter today’s topic and choose your webcam.',
+              },
+              {
+                step: 'Step 2',
+                title: 'Check Camera Preview',
+                desc: 'Click Test Camera to verify your video & mic.',
+              },
+              {
+                step: 'Step 3',
+                title: 'Go Live for Students',
+                desc: 'Students join from their portal & watch live.',
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
               >
-                {videoDevices.length === 0 ? (
-                  <option value="">Default System Camera</option>
-                ) : (
-                  videoDevices.map((cam, index) => (
-                    <option key={cam.deviceId} value={cam.deviceId}>
-                      {cam.label || `Camera ${index + 1}`}
-                    </option>
-                  ))
+                <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-brand-600">
+                  {item.step}
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-900">{item.title}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Main Setup + Preview Card */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Form Column */}
+            <form
+              onSubmit={handleStartSession}
+              className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
+            >
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Class Setup &amp; Controls</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure your live session details and permissions before starting.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className={labelClass}>Class Title *</label>
+                  <input
+                    type="text"
+                    className={inputClass}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. MS Excel Formulas & Practical"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Topic / Notes (Optional)</label>
+                  <input
+                    type="text"
+                    className={inputClass}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="e.g. Chapter 3 practical demonstration for all batches"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700">Select Webcam</label>
+                    <button
+                      type="button"
+                      onClick={refreshVideoDevices}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Refresh Cameras
+                    </button>
+                  </div>
+                  <select
+                    className={inputClass}
+                    value={selectedDeviceId}
+                    onChange={(e) => handleDeviceChange(e.target.value)}
+                  >
+                    {videoDevices.length === 0 ? (
+                      <option value="">Default System Camera</option>
+                    ) : (
+                      videoDevices.map((cam, index) => (
+                        <option key={cam.deviceId} value={cam.deviceId}>
+                          {cam.label || `Camera ${index + 1}`}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                {/* Pre-flight Cam & Mic switches */}
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={toggleWebcam}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                      webcamEnabled
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {webcamEnabled ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+                    {webcamEnabled ? 'Camera: ON' : 'Camera: OFF'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleMic}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                      micEnabled
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {micEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                    {micEnabled ? 'Mic: ON' : 'Mic: OFF'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
+                <button
+                  type="submit"
+                  disabled={starting}
+                  className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-md shadow-brand-600/20 transition hover:bg-brand-700 disabled:opacity-60"
+                >
+                  <Radio className="h-4 w-4" />
+                  {starting ? 'Starting Live Class...' : 'Go Live Now'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTogglePreview}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  <Eye className="h-4 w-4 text-brand-600" />
+                  {previewActive ? 'Stop Preview' : 'Test Camera'}
+                </button>
+              </div>
+            </form>
+
+            {/* Camera Test Preview Box */}
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">Camera Preview</h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    previewActive
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {previewActive ? 'Camera Ready' : 'Preview Off'}
+                </span>
+              </div>
+
+              <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950 aspect-video flex items-center justify-center">
+                <video
+                  ref={previewVideoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className={`h-full w-full object-cover ${previewActive && webcamEnabled ? '' : 'hidden'}`}
+                />
+                {(!previewActive || !webcamEnabled) && (
+                  <div className="text-center px-4">
+                    <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-slate-400">
+                      <Camera className="h-6 w-6" />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-300">
+                      {previewActive ? 'Camera is turned off' : 'Click "Test Camera" to preview'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      You can also share your PC screen right after going live.
+                    </p>
+                  </div>
                 )}
-              </select>
+              </div>
+
+              <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>Students only view your stream (view-only WebRTC permissions).</span>
+              </div>
             </div>
           </div>
-
-          <div>
-            <label className="label">Topic / Description (Optional)</label>
-            <input
-              type="text"
-              className="input"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Brief notes about today's live session..."
-            />
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button type="submit" disabled={starting} className="btn-primary">
-              <Radio className="h-4 w-4" />
-              {starting ? 'Starting Camera & Live Class...' : 'Start Live Session'}
-            </button>
-            <button type="button" onClick={refreshVideoDevices} className="btn-secondary">
-              <RefreshCw className="h-4 w-4" /> Refresh Cameras
-            </button>
-          </div>
-        </form>
+        </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-3">
-          {/* Broadcast Stage & Controls */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="card p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+        /* Active Broadcasting Studio */
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-8 space-y-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+              {/* Active Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                    {activeSession.title}
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      <Radio className="h-3 w-3 animate-pulse" /> LIVE
+                    </span>
+                    <h2 className="text-lg font-bold text-slate-900">{activeSession.title}</h2>
+                  </div>
                   {activeSession.description && (
-                    <p className="text-xs text-slate-500">{activeSession.description}</p>
+                    <p className="text-xs text-slate-500 mt-1">{activeSession.description}</p>
                   )}
                 </div>
+
                 <button
                   onClick={() => handleStopSession(activeSession._id)}
-                  className="btn-danger"
+                  className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700"
                 >
-                  <Square className="h-4 w-4 fill-current" /> Stop Live Session
+                  <Square className="h-4 w-4 fill-current" /> End Live Class
                 </button>
               </div>
 
-              {/* Video Previews */}
+              {/* Dual Monitors */}
               <div
                 className={`grid gap-4 ${screenShareEnabled ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}
               >
-                <div className="relative overflow-hidden rounded-xl bg-slate-950 aspect-video border border-slate-800">
+                <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950 aspect-video">
                   <video
                     ref={localVideoRef}
                     autoPlay
@@ -842,17 +1032,17 @@ export function LiveClassroomPage() {
                   />
                   {!webcamEnabled && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400">
-                      <VideoOff className="h-9 w-9 mb-2" />
-                      <span className="text-xs font-medium">Webcam Turned Off</span>
+                      <VideoOff className="h-10 w-10 mb-2" />
+                      <span className="text-xs font-semibold">Webcam Turned Off</span>
                     </div>
                   )}
-                  <span className="absolute left-3 top-3 rounded-md bg-slate-900/80 px-2.5 py-1 text-xs font-medium text-white">
-                    Admin Webcam Preview
+                  <span className="absolute left-3 top-3 rounded-lg bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white">
+                    Your Webcam
                   </span>
                 </div>
 
                 {screenShareEnabled && (
-                  <div className="relative overflow-hidden rounded-xl bg-slate-950 aspect-video border border-indigo-500/40">
+                  <div className="relative overflow-hidden rounded-xl border border-indigo-400 bg-slate-950 aspect-video">
                     <video
                       ref={localScreenRef}
                       autoPlay
@@ -860,24 +1050,28 @@ export function LiveClassroomPage() {
                       playsInline
                       className="h-full w-full object-contain"
                     />
-                    <span className="absolute left-3 top-3 rounded-md bg-indigo-600/90 px-2.5 py-1 text-xs font-medium text-white">
-                      PC Screen Share Preview
+                    <span className="absolute left-3 top-3 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white">
+                      Shared PC Screen
                     </span>
                   </div>
                 )}
               </div>
 
-              {/* Broadcast Controls Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              {/* Studio Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={toggleWebcam}
-                    className={webcamEnabled ? 'btn-secondary' : 'btn-danger'}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                      webcamEnabled
+                        ? 'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                        : 'bg-rose-600 text-white hover:bg-rose-700'
+                    }`}
                   >
                     {webcamEnabled ? (
                       <>
-                        <Video className="h-4 w-4" /> Webcam ON
+                        <Video className="h-4 w-4 text-emerald-600" /> Webcam ON
                       </>
                     ) : (
                       <>
@@ -889,15 +1083,19 @@ export function LiveClassroomPage() {
                   <button
                     type="button"
                     onClick={toggleMic}
-                    className={micEnabled ? 'btn-secondary' : 'btn-danger'}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                      micEnabled
+                        ? 'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                        : 'bg-rose-600 text-white hover:bg-rose-700'
+                    }`}
                   >
                     {micEnabled ? (
                       <>
-                        <Mic className="h-4 w-4" /> Mic ON
+                        <Mic className="h-4 w-4 text-emerald-600" /> Mic ON
                       </>
                     ) : (
                       <>
-                        <MicOff className="h-4 w-4" /> Mic OFF
+                        <MicOff className="h-4 w-4" /> Mic Muted
                       </>
                     )}
                   </button>
@@ -905,7 +1103,11 @@ export function LiveClassroomPage() {
                   <button
                     type="button"
                     onClick={screenShareEnabled ? handleStopScreenShare : handleStartScreenShare}
-                    className={screenShareEnabled ? 'btn-danger' : 'btn-primary'}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                      screenShareEnabled
+                        ? 'bg-rose-600 text-white hover:bg-rose-700'
+                        : 'bg-brand-600 text-white hover:bg-brand-700'
+                    }`}
                   >
                     {screenShareEnabled ? (
                       <>
@@ -922,7 +1124,7 @@ export function LiveClassroomPage() {
                 <div className="flex items-center gap-2">
                   <Camera className="h-4 w-4 text-slate-400" />
                   <select
-                    className="input py-1.5 text-xs w-48"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-brand-600 w-48"
                     value={selectedDeviceId}
                     onChange={(e) => handleDeviceChange(e.target.value)}
                   >
@@ -941,38 +1143,37 @@ export function LiveClassroomPage() {
             </div>
           </div>
 
-          {/* Connected Students Panel */}
-          <div className="card p-4 flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+          {/* Connected Students List */}
+          <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-brand-600" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Connected Students
-                </h3>
+                <h3 className="text-sm font-bold text-slate-900">Connected Students</h3>
               </div>
-              <span className="rounded-full bg-brand-600/10 px-2.5 py-0.5 text-xs font-bold text-brand-600">
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-brand-600">
                 {participants.length}
               </span>
             </div>
 
             <div className="mt-3 flex-1 space-y-2 max-h-[380px] overflow-y-auto">
               {participants.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  Waiting for students to join the live classroom...
+                <div className="py-12 text-center">
+                  <Users className="mx-auto h-8 w-8 text-slate-300 mb-2" />
+                  <p className="text-xs font-medium text-slate-500">
+                    Waiting for students to join...
+                  </p>
                 </div>
               ) : (
                 participants.map((student) => (
                   <div
                     key={student.peerId}
-                    className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2.5 dark:border-slate-800"
+                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {student.fullName}
-                      </p>
+                      <p className="text-sm font-semibold text-slate-900">{student.fullName}</p>
                       <p className="text-xs text-slate-500">{student.mobile}</p>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                       Watching
                     </span>
@@ -984,46 +1185,57 @@ export function LiveClassroomPage() {
         </div>
       )}
 
-      {/* Manage Active & Past Live Sessions */}
-      <div className="card p-5">
+      {/* Sessions Management History */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            Live Sessions History &amp; Management
-          </h3>
-          <button onClick={fetchSessions} className="btn-secondary text-xs py-1.5 px-3">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Live Sessions History</h3>
+            <p className="text-xs text-slate-500">
+              View past sessions or stop/resume any active session.
+            </p>
+          </div>
+          <button
+            onClick={fetchSessions}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </button>
         </div>
 
         {loading ? (
-          <p className="text-sm text-slate-500 py-4">Loading sessions...</p>
+          <p className="text-sm text-slate-500 py-6 text-center">Loading sessions...</p>
         ) : sessions.length === 0 ? (
-          <p className="text-sm text-slate-500 py-4">No live classroom sessions created yet.</p>
+          <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center">
+            <p className="text-sm font-medium text-slate-600">No live classroom sessions yet.</p>
+            <p className="text-xs text-slate-400 mt-1">
+              Use the setup form above to start your first live class.
+            </p>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
-                  <th className="py-2.5 pr-4">Title</th>
+                <tr className="border-b border-slate-100 text-xs uppercase text-slate-500">
+                  <th className="py-2.5 pr-4">Class Title</th>
                   <th className="py-2.5 pr-4">Status</th>
                   <th className="py-2.5 pr-4">Started</th>
                   <th className="py-2.5 pr-4">Viewers</th>
                   <th className="py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100">
                 {sessions.map((s) => (
                   <tr key={s._id}>
                     <td className="py-3 pr-4">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{s.title}</p>
+                      <p className="font-semibold text-slate-900">{s.title}</p>
                       {s.description && <p className="text-xs text-slate-500">{s.description}</p>}
                     </td>
                     <td className="py-3 pr-4">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
                           s.status === 'live'
-                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
-                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         {s.status === 'live' ? 'LIVE' : 'Ended'}
@@ -1035,7 +1247,7 @@ export function LiveClassroomPage() {
                         {new Date(s.startedAt).toLocaleString()}
                       </span>
                     </td>
-                    <td className="py-3 pr-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <td className="py-3 pr-4 text-xs font-semibold text-slate-700">
                       {s.connectedCount || 0}
                     </td>
                     <td className="py-3 text-right space-x-2">
@@ -1044,14 +1256,14 @@ export function LiveClassroomPage() {
                           {activeSession?._id !== s._id && (
                             <button
                               onClick={() => handleResumeBroadcast(s)}
-                              className="btn-secondary text-xs py-1 px-2.5"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                               Broadcast
                             </button>
                           )}
                           <button
                             onClick={() => handleStopSession(s._id)}
-                            className="btn-danger text-xs py-1 px-2.5"
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
                           >
                             Stop
                           </button>
