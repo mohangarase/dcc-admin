@@ -3,6 +3,7 @@ import apiClient from './client';
 export const adminApi = {
   // Auth
   login: (payload) => apiClient.post('/auth/login', payload).then((r) => r.data),
+  refreshSession: () => apiClient.post('/auth/refresh').then((r) => r.data),
 
   // Dashboard
   getDashboard: () => apiClient.get('/admin/dashboard').then((r) => r.data.data),
@@ -122,4 +123,29 @@ export const adminApi = {
     apiClient.post(`/live-sessions/${id}/signal`, payload).then((r) => r.data.data),
   pollLiveSignals: (id) =>
     apiClient.get(`/live-sessions/${id}/signals`, { params: { peerId: 'admin' } }).then((r) => r.data.data),
+
+  // Video Lectures (Category-wise YouTube URLs)
+  getVideos: (params) => apiClient.get('/admin/videos', { params }).then((r) => r.data.data),
+  createVideo: (payload) => apiClient.post('/admin/videos', payload).then((r) => r.data),
+  updateVideo: (id, payload) => apiClient.put(`/admin/videos/${id}`, payload).then((r) => r.data),
+  deleteVideo: (id) => apiClient.delete(`/admin/videos/${id}`).then((r) => r.data),
+
+  // Center Contact & Support Settings
+  getSettings: () => apiClient.get('/admin/settings').then((r) => r.data.data),
+  updateSettings: (payload) => apiClient.put('/admin/settings', payload).then((r) => r.data),
+
+  // Courses, Batches & Online Admissions
+  getCourses: () => apiClient.get('/admin/courses').then((r) => r.data.data),
+  createCourse: (payload) => apiClient.post('/admin/courses', payload).then((r) => r.data),
+  updateCourse: (id, payload) => apiClient.put(`/admin/courses/${id}`, payload).then((r) => r.data),
+  deleteCourse: (id) => apiClient.delete(`/admin/courses/${id}`).then((r) => r.data),
+
+  getBatches: (params) => apiClient.get('/admin/batches', { params }).then((r) => r.data.data),
+  createBatch: (payload) => apiClient.post('/admin/batches', payload).then((r) => r.data),
+  updateBatch: (id, payload) => apiClient.put(`/admin/batches/${id}`, payload).then((r) => r.data),
+  deleteBatch: (id) => apiClient.delete(`/admin/batches/${id}`).then((r) => r.data),
+
+  getAdmissions: (params) => apiClient.get('/admin/admissions', { params }).then((r) => r.data.data),
+  updateAdmissionStatus: (id, payload) =>
+    apiClient.patch(`/admin/admissions/${id}/status`, payload).then((r) => r.data),
 };

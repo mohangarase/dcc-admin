@@ -13,6 +13,11 @@ import { StudyMaterialsPage } from './pages/StudyMaterialsPage';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
 import { TypingPage } from './pages/TypingPage';
 import { LiveClassroomPage } from './pages/LiveClassroomPage';
+import { VideosPage } from './pages/VideosPage';
+import { SupportSettingsPage } from './pages/SupportSettingsPage';
+import { CoursesPage } from './pages/CoursesPage';
+import { BatchesPage } from './pages/BatchesPage';
+import { AdmissionsPage } from './pages/AdmissionsPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -39,6 +44,9 @@ export default function App() {
             >
               <Route index element={<DashboardPage />} />
               <Route path="students" element={<StudentsPage />} />
+              <Route path="courses" element={<CoursesPage />} />
+              <Route path="batches" element={<BatchesPage />} />
+              <Route path="admissions" element={<AdmissionsPage />} />
               <Route path="categories" element={<CategoriesPage />} />
               <Route path="quizzes" element={<QuizzesPage />} />
               <Route path="quizzes/:quizId/questions" element={<QuizQuestionsPage />} />
@@ -46,7 +54,9 @@ export default function App() {
               <Route path="live-classroom" element={<LiveClassroomPage />} />
               <Route path="results" element={<ResultsPage />} />
               <Route path="materials" element={<StudyMaterialsPage />} />
+              <Route path="videos" element={<VideosPage />} />
               <Route path="announcements" element={<AnnouncementsPage />} />
+              <Route path="contact-settings" element={<SupportSettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

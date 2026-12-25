@@ -36,9 +36,13 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const reqUrl = error.config?.url || '';
+    const isAuthAttempt = reqUrl.includes('/auth/login');
+
+    if (error.response?.status === 401 && !isAuthAttempt) {
       localStorage.removeItem('dcc_admin_token');
       localStorage.removeItem('dcc_admin_user');
+      window.dispatchEvent(new CustomEvent('dcc:admin-session-cleared'));
       if (!window.location.pathname.includes('/login')) {
         window.location.href = '/login';
       }

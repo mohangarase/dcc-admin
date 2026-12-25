@@ -1,0 +1,352 @@
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2, PlaySquare, ExternalLink, Clock } from 'lucide-react';
+import { adminApi } from '../api/adminApi';
+import { Modal } from '../components/Modal';
+
+function extractYoutubeIdClient(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  const idPattern = /^[A-Za-z0-9_-]{11}$/;
+  if (idPattern.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const candidate = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      return idPattern.test(candidate) ? candidate : '';
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const v = parsed.searchParams.get('v');
+      if (v && idPattern.test(v)) return v;
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length >= 2 && ['embed', 'shorts', 'live', 'v'].includes(parts[0])) {
+        return idPattern.test(parts[1]) ? parts[1] : '';
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+const emptyForm = {
+  title: '',
+  categoryId: '',
+  youtubeUrl: '',
+  durationLabel: '',
+  description: '',
+  isActive: true,
+};
+
+export function VideosPage() {
+  const [videos, setVideos] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [filterCategoryId, setFilterCategoryId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const [error, setError] = useState('');
+
+  async function loadAll() {
+    setLoading(true);
+    try {
+      const [videoData, catData] = await Promise.all([
+        adminApi.getVideos({ categoryId: filterCategoryId || undefined }),
+        adminApi.getCategories(),
+      ]);
+      setVideos(videoData || []);
+      setCategories(catData || []);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, [filterCategoryId]);
+
+  function openCreate() {
+    setEditing(null);
+    setForm({
+      ...emptyForm,
+      categoryId: filterCategoryId || categories[0]?._id || '',
+    });
+    setError('');
+    setModalOpen(true);
+  }
+
+  function openEdit(v) {
+    setEditing(v);
+    setForm({
+      title: v.title || '',
+      categoryId: v.categoryId?._id || v.categoryId || '',
+      youtubeUrl: v.youtubeUrl || '',
+      durationLabel: v.durationLabel || '',
+      description: v.description || '',
+      isActive: v.isActive !== false,
+    });
+    setError('');
+    setModalOpen(true);
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      if (editing) {
+        await adminApi.updateVideo(editing._id, form);
+      } else {
+        await adminApi.createVideo(form);
+      }
+      setModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to save video lecture');
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm('Delete this YouTube video lecture?')) return;
+    await adminApi.deleteVideo(id);
+    await loadAll();
+  }
+
+  const previewYoutubeId = extractYoutubeIdClient(form.youtubeUrl);
+
+  return (
+    <div className="animate-fade-up space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+            <PlaySquare className="h-6 w-6" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900">Video Classes (YouTube)</h2>
+            <p className="text-sm text-slate-500">
+              Add category-wise YouTube video URLs — students see them in both Web Portal &amp; Mobile App.
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={openCreate}
+          className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
+        >
+          <Plus className="h-4 w-4" /> Add Video URL
+        </button>
+      </div>
+
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => setFilterCategoryId('')}
+          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            filterCategoryId === ''
+              ? 'bg-brand-600 text-white shadow-sm'
+              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          All Categories
+        </button>
+        {categories.map((c) => (
+          <button
+            key={c._id}
+            onClick={() => setFilterCategoryId(c._id)}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              filterCategoryId === c._id
+                ? 'bg-brand-600 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="py-12 text-center text-sm text-slate-500">Loading video classes...</div>
+      ) : videos.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          No video lectures added in this category yet. Click <strong>Add Video URL</strong> to add one.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {videos.map((v) => (
+            <div
+              key={v._id}
+              className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+            >
+              <div>
+                <div className="relative aspect-video bg-slate-900">
+                  <img
+                    src={v.thumbnailUrl || `https://img.youtube.com/vi/${v.youtubeId}/hqdefault.jpg`}
+                    alt={v.title}
+                    className="h-full w-full object-cover"
+                  />
+                  {v.durationLabel && (
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-slate-950/85 px-2 py-0.5 text-xs font-semibold text-white">
+                      <Clock className="h-3 w-3" /> {v.durationLabel}
+                    </span>
+                  )}
+                  <span
+                    className={`absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      v.isActive ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {v.isActive ? 'Published' : 'Hidden'}
+                  </span>
+                </div>
+
+                <div className="p-4">
+                  <span className="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-brand-600">
+                    {v.categoryId?.name || 'Uncategorized'}
+                  </span>
+                  <h3 className="mt-2 font-bold text-slate-900 line-clamp-2">{v.title}</h3>
+                  {v.description && (
+                    <p className="mt-1 text-xs text-slate-500 line-clamp-2">{v.description}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3">
+                <a
+                  href={v.youtubeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Open YouTube
+                </a>
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => openEdit(v)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    title="Edit video"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(v._id)}
+                    className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
+                    title="Delete video"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Edit YouTube Video Lecture' : 'Add YouTube Video Lecture'}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Subject Category *</label>
+            <select
+              required
+              value={form.categoryId}
+              onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
+            >
+              <option value="">Select Category</option>
+              {categories.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Video Title *</label>
+            <input
+              required
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="e.g. MS Word Complete Tutorial - Class 1"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">YouTube Video URL *</label>
+            <input
+              required
+              value={form.youtubeUrl}
+              onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
+              placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
+            />
+            {previewYoutubeId && (
+              <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+                <img
+                  src={`https://img.youtube.com/vi/${previewYoutubeId}/hqdefault.jpg`}
+                  alt="YouTube thumbnail preview"
+                  className="h-36 w-full object-cover"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Duration (Optional)</label>
+              <input
+                value={form.durationLabel}
+                onChange={(e) => setForm({ ...form, durationLabel: e.target.value })}
+                placeholder="e.g. 18:45"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
+              />
+            </div>
+
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600"
+                />
+                Visible to Students
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Description (Optional)</label>
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="Topics covered in this video..."
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+            >
+              {editing ? 'Update Video' : 'Add Video'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

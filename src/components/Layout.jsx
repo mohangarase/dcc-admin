@@ -16,6 +16,11 @@ import {
   Moon,
   Keyboard,
   Video,
+  PlaySquare,
+  Phone,
+  BookOpen,
+  CalendarClock,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -23,13 +28,18 @@ import { useTheme } from '../context/ThemeContext';
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/students', label: 'Students', icon: Users },
+  { to: '/courses', label: 'Courses (CPCT/DCA/PGDCA)', icon: BookOpen },
+  { to: '/batches', label: 'Batches & Seats', icon: CalendarClock },
+  { to: '/admissions', label: 'Online Admissions', icon: UserCheck },
   { to: '/categories', label: 'Categories', icon: FolderTree },
   { to: '/quizzes', label: 'Quizzes & MCQs', icon: ClipboardList },
   { to: '/typing', label: 'Typing Reports', icon: Keyboard },
   { to: '/live-classroom', label: 'Live Classroom', icon: Video },
   { to: '/results', label: 'Results & Export', icon: Award },
   { to: '/materials', label: 'Study Materials', icon: FileText },
+  { to: '/videos', label: 'Video Classes', icon: PlaySquare },
   { to: '/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/contact-settings', label: 'Call & WhatsApp', icon: Phone },
 ];
 
 export function Layout() {

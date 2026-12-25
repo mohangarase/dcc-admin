@@ -142,9 +142,9 @@ html.dark .text-amber-900 {
 }
 
 .animate-fade-up {
-  animation: fadeSlideUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeSlideUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-scale-pop {
-  animation: scalePop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: scalePop 0.28s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
