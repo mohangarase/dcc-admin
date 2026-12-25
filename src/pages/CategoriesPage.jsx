@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const emptyForm = {
   name: '',
@@ -18,6 +20,9 @@ export function CategoriesPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadCategories() {
     setLoading(true);
@@ -69,13 +74,23 @@ export function CategoriesPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this category?')) return;
+  function handleDelete(id) {
+    setDeleteError('');
+    setDeleteId(id);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
     try {
-      await adminApi.deleteCategory(id);
+      await adminApi.deleteCategory(deleteId);
+      setDeleteId(null);
       await loadCategories();
     } catch (err) {
-      alert(err.response?.data?.message || 'Cannot delete category');
+      setDeleteError(err.response?.data?.message || 'Cannot delete category');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -95,7 +110,7 @@ export function CategoriesPage() {
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-500">Loading categories...</div>
+        <GradientLoader message="Loading categories..." />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {categories.map((cat) => (
@@ -210,6 +225,16 @@ export function CategoriesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Category"
+        message="Delete this category and all linked quizzes, questions, study materials, and videos? This cannot be undone."
+      />
     </div>
   );
 }

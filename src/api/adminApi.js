@@ -148,4 +148,10 @@ export const adminApi = {
   getAdmissions: (params) => apiClient.get('/admin/admissions', { params }).then((r) => r.data.data),
   updateAdmissionStatus: (id, payload) =>
     apiClient.patch(`/admin/admissions/${id}/status`, payload).then((r) => r.data),
+  deleteAdmission: (id) => apiClient.delete(`/admin/admissions/${id}`).then((r) => r.data),
+
+  deleteStudent: (id) => apiClient.delete(`/admin/students/${id}`).then((r) => r.data),
+  deleteResult: (id) => apiClient.delete(`/admin/results/${id}`).then((r) => r.data),
+  deleteTypingResult: (id) => apiClient.delete(`/admin/typing/results/${id}`).then((r) => r.data),
+  deleteLiveSession: (id) => apiClient.delete(`/admin/live-sessions/${id}`).then((r) => r.data),
 };

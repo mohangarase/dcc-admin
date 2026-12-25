@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { UserCheck, Eye, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { UserCheck, Eye, CheckCircle2, XCircle, Clock, Trash2 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { resolveMediaUrl } from '../api/client';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 export function AdmissionsPage() {
   const [admissions, setAdmissions] = useState([]);
@@ -12,6 +14,9 @@ export function AdmissionsPage() {
   const [remarks, setRemarks] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const [confirmAdmission, setConfirmAdmission] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadAdmissions() {
     setLoading(true);
@@ -88,7 +93,7 @@ export function AdmissionsPage() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-500">Loading applications...</div>
+          <GradientLoader message="Loading applications..." />
         ) : admissions.length === 0 ? (
           <div className="py-12 text-center text-sm text-slate-500">No admission applications found.</div>
         ) : (
@@ -129,12 +134,24 @@ export function AdmissionsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => openReview(a)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        <Eye className="h-3.5 w-3.5" /> Review
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => openReview(a)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Review
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDeleteError('');
+                            setConfirmAdmission(a);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          title="Delete admission"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -201,32 +218,69 @@ export function AdmissionsPage() {
               />
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => handleUpdateStatus(selected._id, 'under_review')}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                onClick={() => {
+                  setDeleteError('');
+                  setConfirmAdmission(selected);
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
               >
-                <Clock className="h-3.5 w-3.5" /> Under Review
+                <Trash2 className="h-3.5 w-3.5" /> Delete
               </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus(selected._id, 'rejected')}
-                className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
-              >
-                <XCircle className="h-3.5 w-3.5" /> Reject
-              </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus(selected._id, 'approved')}
-                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Enroll
-              </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleUpdateStatus(selected._id, 'under_review')}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <Clock className="h-3.5 w-3.5" /> Under Review
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateStatus(selected._id, 'rejected')}
+                  className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+                >
+                  <XCircle className="h-3.5 w-3.5" /> Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateStatus(selected._id, 'approved')}
+                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Enroll
+                </button>
+              </div>
             </div>
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmAdmission)}
+        onClose={() => setConfirmAdmission(null)}
+        onConfirm={async () => {
+          if (!confirmAdmission) return;
+          setDeleting(true);
+          setDeleteError('');
+          try {
+            await adminApi.deleteAdmission(confirmAdmission._id);
+            if (selected?._id === confirmAdmission._id) setSelected(null);
+            setConfirmAdmission(null);
+            setFeedback('Admission deleted successfully.');
+            await loadAdmissions();
+          } catch (err) {
+            setDeleteError(err.response?.data?.message || 'Failed to delete admission');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Admission Application"
+        message={`Delete admission "${confirmAdmission?.admissionNumber || ''}" (${confirmAdmission?.fullName || 'Applicant'})? If approved, their batch seat and course enrollment will also be removed.`}
+      />
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Plus, Pencil, Trash2, Download, Search } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const emptyParagraph = {
   title: '',
@@ -26,6 +28,9 @@ export function TypingPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyParagraph);
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(null); // { type: 'paragraph' | 'result', id, label }
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadAll() {
     setLoading(true);
@@ -90,10 +95,37 @@ export function TypingPage() {
     }
   }
 
-  async function handleDeleteParagraph(id) {
-    if (!window.confirm('Delete this typing paragraph and its associated typing results?')) return;
-    await adminApi.deleteTypingParagraph(id);
-    await loadAll();
+  function handleDeleteParagraph(p) {
+    setDeleteError('');
+    setConfirmDelete({ type: 'paragraph', id: p._id, label: p.title });
+  }
+
+  function handleDeleteTypingResult(r) {
+    setDeleteError('');
+    setConfirmDelete({
+      type: 'result',
+      id: r._id,
+      label: `${r.studentId?.fullName || 'Student'} - ${r.paragraphId?.title || 'Typing Test'}`,
+    });
+  }
+
+  async function executeDelete() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      if (confirmDelete.type === 'paragraph') {
+        await adminApi.deleteTypingParagraph(confirmDelete.id);
+      } else {
+        await adminApi.deleteTypingResult(confirmDelete.id);
+      }
+      setConfirmDelete(null);
+      await loadAll();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const filteredParagraphs = paragraphs.filter((p) =>
@@ -259,7 +291,7 @@ export function TypingPage() {
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             {loading ? (
-              <div className="p-8 text-center text-sm text-slate-500">Loading typing reports...</div>
+              <GradientLoader message="Loading typing reports..." />
             ) : results.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500">
                 No student typing tests recorded yet.
@@ -279,6 +311,7 @@ export function TypingPage() {
                       <th className="px-5 py-3">Mistakes</th>
                       <th className="px-5 py-3">Backspaces</th>
                       <th className="px-5 py-3">Date</th>
+                      <th className="px-5 py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -300,6 +333,15 @@ export function TypingPage() {
                         <td className="px-5 py-3.5">{r.backspaceCount}</td>
                         <td className="px-5 py-3.5 text-slate-500">
                           {new Date(r.submittedAt).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            onClick={() => handleDeleteTypingResult(r)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                            title="Delete typing report"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -355,7 +397,7 @@ export function TypingPage() {
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </button>
                     <button
-                      onClick={() => handleDeleteParagraph(p._id)}
+                      onClick={() => handleDeleteParagraph(p)}
                       className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -458,6 +500,20 @@ export function TypingPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title={confirmDelete?.type === 'paragraph' ? 'Delete Typing Paragraph' : 'Delete Typing Report'}
+        message={
+          confirmDelete?.type === 'paragraph'
+            ? `Delete typing paragraph "${confirmDelete?.label || ''}" and all typing reports recorded on it?`
+            : `Delete typing report for "${confirmDelete?.label || ''}"? This cannot be undone.`
+        }
+      />
     </div>
   );
 }

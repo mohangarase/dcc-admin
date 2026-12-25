@@ -17,9 +17,12 @@ import {
   Wifi,
   CheckCircle2,
   Eye,
+  Trash2,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { resolveSocketOrigin } from '../api/client';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const FALLBACK_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -49,6 +52,9 @@ export function LiveClassroomPage() {
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
+  const [confirmSession, setConfirmSession] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Form inputs
   const [title, setTitle] = useState('DCC Live Practical Class');
@@ -1203,7 +1209,7 @@ export function LiveClassroomPage() {
         </div>
 
         {loading ? (
-          <p className="text-sm text-slate-500 py-6 text-center">Loading sessions...</p>
+          <GradientLoader size="sm" message="Loading sessions..." />
         ) : sessions.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center">
             <p className="text-sm font-medium text-slate-600">No live classroom sessions yet.</p>
@@ -1269,6 +1275,16 @@ export function LiveClassroomPage() {
                           </button>
                         </>
                       )}
+                      <button
+                        onClick={() => {
+                          setDeleteError('');
+                          setConfirmSession(s);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        title="Delete session"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -1277,6 +1293,35 @@ export function LiveClassroomPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmSession)}
+        onClose={() => setConfirmSession(null)}
+        onConfirm={async () => {
+          if (!confirmSession) return;
+          setDeleting(true);
+          setDeleteError('');
+          try {
+            await adminApi.deleteLiveSession(confirmSession._id);
+            if (activeSession?._id === confirmSession._id) {
+              closeAllPeers();
+              stopLocalMediaStreams();
+              setActiveSession(null);
+              setParticipants([]);
+            }
+            setConfirmSession(null);
+            await fetchSessions();
+          } catch (err) {
+            setDeleteError(err.response?.data?.message || 'Failed to delete session');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Live Session"
+        message={`Delete live classroom session "${confirmSession?.title || ''}" and its participant history?`}
+      />
     </div>
   );
 }

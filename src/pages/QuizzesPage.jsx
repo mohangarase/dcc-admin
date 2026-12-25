@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Plus, Pencil, Trash2, HelpCircle, Globe, EyeOff } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const emptyQuiz = {
   title: '',
@@ -22,6 +24,9 @@ export function QuizzesPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyQuiz);
   const [error, setError] = useState('');
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadAll() {
     setLoading(true);
@@ -90,10 +95,24 @@ export function QuizzesPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this quiz and all of its questions and attempts?')) return;
-    await adminApi.deleteQuiz(id);
-    await loadAll();
+  function handleDelete(id) {
+    setDeleteError('');
+    setDeleteId(id);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await adminApi.deleteQuiz(deleteId);
+      setDeleteId(null);
+      await loadAll();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Failed to delete quiz');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -128,7 +147,7 @@ export function QuizzesPage() {
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-500">Loading quizzes...</div>
+        <GradientLoader message="Loading quizzes..." />
       ) : quizzes.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           No quizzes created yet. Click "Create Quiz" to add one.
@@ -310,6 +329,16 @@ export function QuizzesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Quiz"
+        message="Delete this quiz along with all of its questions, attempts, and student results? This cannot be undone."
+      />
     </div>
   );
 }

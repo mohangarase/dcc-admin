@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { BookOpen, Plus, Pencil, Trash2, CheckCircle2, X } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-600';
@@ -34,6 +36,9 @@ export function CoursesPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyCourse);
   const [error, setError] = useState('');
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadCourses() {
     setLoading(true);
@@ -166,13 +171,23 @@ export function CoursesPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this course?')) return;
+  function handleDelete(id) {
+    setDeleteError('');
+    setDeleteId(id);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
     try {
-      await adminApi.deleteCourse(id);
+      await adminApi.deleteCourse(deleteId);
+      setDeleteId(null);
       await loadCourses();
     } catch (err) {
-      alert(err.response?.data?.message || 'Could not delete course');
+      setDeleteError(err.response?.data?.message || 'Could not delete course');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -199,7 +214,7 @@ export function CoursesPage() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading courses...</div>
+        <GradientLoader message="Loading courses..." />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           {courses.map((c) => (
@@ -424,6 +439,16 @@ export function CoursesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Course"
+        message="Delete this course along with all of its batches, student admissions, and enrollments? This action cannot be undone."
+      />
     </div>
   );
 }

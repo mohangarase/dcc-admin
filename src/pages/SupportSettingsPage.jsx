@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Phone, MessageCircle, Save, CheckCircle2, AlertCircle, MapPin, Clock } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { GradientLoader } from '../components/GradientLoader';
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20';
@@ -81,7 +82,7 @@ export function SupportSettingsPage() {
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading settings...</div>
+        <GradientLoader message="Loading settings..." />
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form

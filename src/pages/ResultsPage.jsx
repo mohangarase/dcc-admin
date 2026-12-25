@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Search, Download, Eye } from 'lucide-react';
+import { Search, Download, Eye, Trash2 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 export function ResultsPage() {
   const [results, setResults] = useState([]);
@@ -12,6 +14,9 @@ export function ResultsPage() {
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [confirmResult, setConfirmResult] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadResults() {
     setLoading(true);
@@ -107,7 +112,7 @@ export function ResultsPage() {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Loading results...</div>
+          <GradientLoader message="Loading results..." />
         ) : results.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">No results match your current filters.</div>
         ) : (
@@ -151,12 +156,24 @@ export function ResultsPage() {
                       {new Date(r.submittedAt).toLocaleString('en-IN')}
                     </td>
                     <td className="px-6 py-3.5 text-right">
-                      <button
-                        onClick={() => openDetail(r._id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <Eye className="h-3.5 w-3.5" /> Inspect
-                      </button>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          onClick={() => openDetail(r._id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Inspect
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDeleteError('');
+                            setConfirmResult(r);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                          title="Delete result"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -219,6 +236,29 @@ export function ResultsPage() {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmResult)}
+        onClose={() => setConfirmResult(null)}
+        onConfirm={async () => {
+          if (!confirmResult) return;
+          setDeleting(true);
+          setDeleteError('');
+          try {
+            await adminApi.deleteResult(confirmResult._id);
+            setConfirmResult(null);
+            await loadResults();
+          } catch (err) {
+            setDeleteError(err.response?.data?.message || 'Failed to delete result');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Quiz Result"
+        message={`Delete quiz result for "${confirmResult?.studentId?.fullName || 'Student'}" (${confirmResult?.quizId?.title || 'Quiz'})? This cannot be undone.`}
+      />
     </div>
   );
 }

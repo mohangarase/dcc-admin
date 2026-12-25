@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, PlaySquare, ExternalLink, Clock } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 function extractYoutubeIdClient(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -31,6 +33,7 @@ function extractYoutubeIdClient(rawUrl) {
 
 const emptyForm = {
   title: '',
+  courseId: '',
   categoryId: '',
   youtubeUrl: '',
   durationLabel: '',
@@ -40,23 +43,36 @@ const emptyForm = {
 
 export function VideosPage() {
   const [videos, setVideos] = useState([]);
+  const [courses, setCourses] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [filterCourseId, setFilterCourseId] = useState('');
   const [filterCategoryId, setFilterCategoryId] = useState('');
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
+  const [showQuickCat, setShowQuickCat] = useState(false);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [savingQuickCat, setSavingQuickCat] = useState(false);
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadAll() {
     setLoading(true);
     try {
-      const [videoData, catData] = await Promise.all([
-        adminApi.getVideos({ categoryId: filterCategoryId || undefined }),
+      const [videoData, catData, courseData] = await Promise.all([
+        adminApi.getVideos({
+          courseId: filterCourseId || undefined,
+          categoryId: filterCategoryId || undefined,
+        }),
         adminApi.getCategories(),
+        adminApi.getCourses(),
       ]);
       setVideos(videoData || []);
       setCategories(catData || []);
+      setCourses(courseData || []);
     } finally {
       setLoading(false);
     }
@@ -64,14 +80,17 @@ export function VideosPage() {
 
   useEffect(() => {
     loadAll();
-  }, [filterCategoryId]);
+  }, [filterCourseId, filterCategoryId]);
 
   function openCreate() {
     setEditing(null);
     setForm({
       ...emptyForm,
+      courseId: filterCourseId || '',
       categoryId: filterCategoryId || categories[0]?._id || '',
     });
+    setShowQuickCat(false);
+    setQuickCatName('');
     setError('');
     setModalOpen(true);
   }
@@ -80,14 +99,43 @@ export function VideosPage() {
     setEditing(v);
     setForm({
       title: v.title || '',
+      courseId: v.courseId?._id || v.courseId || '',
       categoryId: v.categoryId?._id || v.categoryId || '',
       youtubeUrl: v.youtubeUrl || '',
       durationLabel: v.durationLabel || '',
       description: v.description || '',
       isActive: v.isActive !== false,
     });
+    setShowQuickCat(false);
+    setQuickCatName('');
     setError('');
     setModalOpen(true);
+  }
+
+  async function handleQuickCreateCategory() {
+    const trimmed = quickCatName.trim();
+    if (!trimmed) return;
+    setSavingQuickCat(true);
+    setError('');
+    try {
+      const created = await adminApi.createCategory({
+        name: trimmed,
+        order: categories.length + 1,
+        isActive: true,
+      });
+      const updatedCats = await adminApi.getCategories();
+      setCategories(updatedCats || []);
+      const newId = created?.data?._id || created?._id || '';
+      if (newId) {
+        setForm((prev) => ({ ...prev, categoryId: newId }));
+      }
+      setQuickCatName('');
+      setShowQuickCat(false);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to add category');
+    } finally {
+      setSavingQuickCat(false);
+    }
   }
 
   async function handleSubmit(e) {
@@ -106,10 +154,24 @@ export function VideosPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this YouTube video lecture?')) return;
-    await adminApi.deleteVideo(id);
-    await loadAll();
+  function handleDelete(id) {
+    setDeleteError('');
+    setDeleteId(id);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await adminApi.deleteVideo(deleteId);
+      setDeleteId(null);
+      await loadAll();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Failed to delete video');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const previewYoutubeId = extractYoutubeIdClient(form.youtubeUrl);
@@ -124,7 +186,7 @@ export function VideosPage() {
           <div>
             <h2 className="text-2xl font-bold text-slate-900">Video Classes (YouTube)</h2>
             <p className="text-sm text-slate-500">
-              Add category-wise YouTube video URLs — students see them in both Web Portal &amp; Mobile App.
+              Add course &amp; category-wise YouTube video URLs — visible in Web Portal &amp; Mobile App.
             </p>
           </div>
         </div>
@@ -136,35 +198,69 @@ export function VideosPage() {
         </button>
       </div>
 
-      {/* Category Filter Pills */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setFilterCategoryId('')}
-          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-            filterCategoryId === ''
-              ? 'bg-brand-600 text-white shadow-sm'
-              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          All Categories
-        </button>
-        {categories.map((c) => (
+      {/* Course & Category Filter Pills */}
+      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-bold uppercase tracking-wider text-slate-400">
+            Course:
+          </span>
           <button
-            key={c._id}
-            onClick={() => setFilterCategoryId(c._id)}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-              filterCategoryId === c._id
+            onClick={() => setFilterCourseId('')}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              filterCourseId === ''
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            All Courses
+          </button>
+          {courses.map((c) => (
+            <button
+              key={c._id}
+              onClick={() => setFilterCourseId(c._id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                filterCourseId === c._id
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {c.shortName || c.title}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-bold uppercase tracking-wider text-slate-400">
+            Category:
+          </span>
+          <button
+            onClick={() => setFilterCategoryId('')}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              filterCategoryId === ''
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            {c.name}
+            All Categories
           </button>
-        ))}
+          {categories.map((c) => (
+            <button
+              key={c._id}
+              onClick={() => setFilterCategoryId(c._id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                filterCategoryId === c._id
+                  ? 'bg-brand-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading video classes...</div>
+        <GradientLoader message="Loading video classes..." />
       ) : videos.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
           No video lectures added in this category yet. Click <strong>Add Video URL</strong> to add one.
@@ -198,9 +294,16 @@ export function VideosPage() {
                 </div>
 
                 <div className="p-4">
-                  <span className="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-brand-600">
-                    {v.categoryId?.name || 'Uncategorized'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {v.courseId && (
+                      <span className="inline-block rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        {v.courseId.shortName || v.courseId.title}
+                      </span>
+                    )}
+                    <span className="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-brand-600">
+                      {v.categoryId?.name || 'Uncategorized'}
+                    </span>
+                  </div>
                   <h3 className="mt-2 font-bold text-slate-900 line-clamp-2">{v.title}</h3>
                   {v.description && (
                     <p className="mt-1 text-xs text-slate-500 line-clamp-2">{v.description}</p>
@@ -248,20 +351,64 @@ export function VideosPage() {
           {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">Subject Category *</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Course (Optional — e.g. MP CPCT, DCA, PGDCA)</label>
             <select
-              required
-              value={form.categoryId}
-              onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              value={form.courseId}
+              onChange={(e) => setForm({ ...form, courseId: e.target.value })}
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
             >
-              <option value="">Select Category</option>
-              {categories.map((c) => (
+              <option value="">All Courses / General</option>
+              {courses.map((c) => (
                 <option key={c._id} value={c._id}>
-                  {c.name}
+                  {c.shortName ? `${c.shortName} — ${c.title}` : c.title}
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="block text-xs font-semibold text-slate-700">Subject Category *</label>
+              <button
+                type="button"
+                onClick={() => setShowQuickCat((v) => !v)}
+                className="text-xs font-semibold text-brand-600 hover:underline"
+              >
+                {showQuickCat ? 'Cancel New Category' : '+ New Category'}
+              </button>
+            </div>
+            {showQuickCat ? (
+              <div className="flex gap-2">
+                <input
+                  value={quickCatName}
+                  onChange={(e) => setQuickCatName(e.target.value)}
+                  placeholder="Enter new category name..."
+                  className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-brand-600"
+                />
+                <button
+                  type="button"
+                  disabled={savingQuickCat || !quickCatName.trim()}
+                  onClick={handleQuickCreateCategory}
+                  className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {savingQuickCat ? 'Adding...' : 'Add'}
+                </button>
+              </div>
+            ) : (
+              <select
+                required
+                value={form.categoryId}
+                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-600"
+              >
+                <option value="">Select Category</option>
+                {categories.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>
@@ -347,6 +494,16 @@ export function VideosPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Video Lecture"
+        message="Are you sure you want to delete this YouTube video lecture?"
+      />
     </div>
   );
 }

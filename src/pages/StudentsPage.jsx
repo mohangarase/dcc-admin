@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Search, Eye, UserCheck, UserX, UserPlus } from 'lucide-react';
+import { Search, Eye, UserCheck, UserX, UserPlus, Trash2 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 export function StudentsPage() {
   const [students, setStudents] = useState([]);
@@ -13,6 +15,9 @@ export function StudentsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [newStudent, setNewStudent] = useState({ fullName: '', mobile: '', password: '' });
   const [addError, setAddError] = useState('');
+  const [confirmStudent, setConfirmStudent] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadStudents() {
     setLoading(true);
@@ -40,6 +45,21 @@ export function StudentsPage() {
     const details = await adminApi.getStudentDetails(studentId);
     setSelectedDetails(details);
     setDetailsOpen(true);
+  }
+
+  async function executeDeleteStudent() {
+    if (!confirmStudent) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await adminApi.deleteStudent(confirmStudent._id);
+      setConfirmStudent(null);
+      await loadStudents();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Failed to delete student');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function handleCreateStudent(e) {
@@ -104,7 +124,7 @@ export function StudentsPage() {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Loading students...</div>
+          <GradientLoader message="Loading students..." />
         ) : students.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">No students found matching your filter.</div>
         ) : (
@@ -167,6 +187,16 @@ export function StudentsPage() {
                               <UserCheck className="h-3.5 w-3.5" /> Activate
                             </>
                           )}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDeleteError('');
+                            setConfirmStudent(s);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                          title="Delete student permanently"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
                         </button>
                       </div>
                     </td>
@@ -298,6 +328,16 @@ export function StudentsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmStudent)}
+        onClose={() => setConfirmStudent(null)}
+        onConfirm={executeDeleteStudent}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Student Account"
+        message={`Are you sure you want to permanently delete "${confirmStudent?.fullName || 'this student'}" (${confirmStudent?.mobile || ''})? All enrollments, quiz attempts, results, typing reports, and notifications for this student will be removed.`}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Users, ClipboardList, Award, FileText, Megaphone, CheckCircle2, ArrowRight, BookOpen, CalendarClock, UserCheck } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { StatCard } from '../components/StatCard';
+import { GradientLoader } from '../components/GradientLoader';
 
 export function DashboardPage() {
   const [data, setData] = useState(null);
@@ -18,7 +19,7 @@ export function DashboardPage() {
   }, []);
 
   if (loading) {
-    return <div className="py-12 text-center text-sm text-slate-500">Loading dashboard metrics...</div>;
+    return <GradientLoader size="lg" message="Loading dashboard metrics..." className="py-20" />;
   }
 
   if (error) {

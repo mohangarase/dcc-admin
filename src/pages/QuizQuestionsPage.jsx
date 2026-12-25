@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Pencil, Trash2, CheckCircle2 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const emptyQuestion = {
   questionText: '',
@@ -21,6 +23,9 @@ export function QuizQuestionsPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyQuestion);
   const [error, setError] = useState('');
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadQuestions() {
     setLoading(true);
@@ -79,10 +84,24 @@ export function QuizQuestionsPage() {
     }
   }
 
-  async function handleDelete(questionId) {
-    if (!window.confirm('Delete this question?')) return;
-    await adminApi.deleteQuestion(quizId, questionId);
-    await loadQuestions();
+  function handleDelete(questionId) {
+    setDeleteError('');
+    setDeleteId(questionId);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await adminApi.deleteQuestion(quizId, deleteId);
+      setDeleteId(null);
+      await loadQuestions();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Failed to delete question');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -109,7 +128,7 @@ export function QuizQuestionsPage() {
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-500">Loading questions...</div>
+        <GradientLoader message="Loading questions..." />
       ) : questions.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           No questions added yet. Add 4-option MCQs before publishing this quiz.
@@ -258,6 +277,16 @@ export function QuizQuestionsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Question"
+        message="Are you sure you want to delete this MCQ question from the quiz?"
+      />
     </div>
   );
 }

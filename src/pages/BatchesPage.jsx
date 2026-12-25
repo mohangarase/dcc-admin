@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { CalendarClock, Plus, Pencil, Trash2, Users } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-600';
@@ -28,6 +30,9 @@ export function BatchesPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyBatch);
   const [error, setError] = useState('');
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadAll() {
     setLoading(true);
@@ -93,13 +98,23 @@ export function BatchesPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this batch?')) return;
+  function handleDelete(id) {
+    setDeleteError('');
+    setDeleteId(id);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
     try {
-      await adminApi.deleteBatch(id);
+      await adminApi.deleteBatch(deleteId);
+      setDeleteId(null);
       await loadAll();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete batch');
+      setDeleteError(err.response?.data?.message || 'Failed to delete batch');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -142,7 +157,7 @@ export function BatchesPage() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-500">Loading batches...</div>
+          <GradientLoader message="Loading batches..." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -256,6 +271,16 @@ export function BatchesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Batch"
+        message="Delete this batch along with its admissions and enrollments? This action cannot be undone."
+      />
     </div>
   );
 }

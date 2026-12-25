@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Pin } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GradientLoader } from '../components/GradientLoader';
 
 const emptyForm = {
   title: '',
@@ -18,6 +20,9 @@ export function AnnouncementsPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function loadAll() {
     setLoading(true);
@@ -69,10 +74,24 @@ export function AnnouncementsPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this announcement?')) return;
-    await adminApi.deleteAnnouncement(id);
-    await loadAll();
+  function handleDelete(id) {
+    setDeleteError('');
+    setDeleteId(id);
+  }
+
+  async function executeDelete() {
+    if (!deleteId) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await adminApi.deleteAnnouncement(deleteId);
+      setDeleteId(null);
+      await loadAll();
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Failed to delete announcement');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const badgeColors = {
@@ -98,7 +117,7 @@ export function AnnouncementsPage() {
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-500">Loading announcements...</div>
+        <GradientLoader message="Loading announcements..." />
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           No announcements created yet.
@@ -225,6 +244,16 @@ export function AnnouncementsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onClose={() => setDeleteId(null)}
+        onConfirm={executeDelete}
+        loading={deleting}
+        error={deleteError}
+        title="Delete Announcement"
+        message="Are you sure you want to delete this announcement?"
+      />
     </div>
   );
 }
