@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, ClipboardList, Award, FileText, Megaphone, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Users, ClipboardList, Award, FileText, Megaphone, CheckCircle2, ArrowRight, BookOpen, CalendarClock, UserCheck } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { StatCard } from '../components/StatCard';
 
@@ -97,6 +97,27 @@ export function DashboardPage() {
           subtitle="Visible to students"
           icon={Megaphone}
           accent="rose"
+        />
+        <StatCard
+          title="Courses"
+          value={stats.totalCourses ?? 0}
+          subtitle="Published institute programs"
+          icon={BookOpen}
+          accent="indigo"
+        />
+        <StatCard
+          title="Active Batches"
+          value={stats.activeBatches ?? 0}
+          subtitle={`${stats.availableSeats ?? 0} seats available`}
+          icon={CalendarClock}
+          accent="emerald"
+        />
+        <StatCard
+          title="Pending Admissions"
+          value={stats.pendingAdmissions ?? 0}
+          subtitle="Awaiting admin review"
+          icon={UserCheck}
+          accent="amber"
         />
       </div>
 

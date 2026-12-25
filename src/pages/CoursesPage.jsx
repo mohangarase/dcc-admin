@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Plus, Pencil, Trash2, CheckCircle2 } from 'lucide-react';
+import { BookOpen, Plus, Pencil, Trash2, CheckCircle2, X } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { Modal } from '../components/Modal';
 
@@ -19,6 +19,12 @@ const emptyCourse = {
   highlightsText: '',
   academicRuleNotes: '',
   isPublished: true,
+  semesters: [],
+  cpctConfig: {
+    englishTargetWpm: 30,
+    hindiTargetWpm: 20,
+    examRuleNotes: 'Configurable according to latest official MP CPCT guidelines.',
+  },
 };
 
 export function CoursesPage() {
@@ -65,23 +71,88 @@ export function CoursesPage() {
       highlightsText: (c.highlights || []).join('\n'),
       academicRuleNotes: c.academicRuleNotes || '',
       isPublished: c.isPublished !== false,
+      semesters: (c.semesters || []).map((sem) => ({
+        semesterNumber: sem.semesterNumber || 1,
+        title: sem.title || '',
+        subjectsText: (sem.subjects || []).map((s) => s.name).join('\n'),
+      })),
+      cpctConfig: {
+        englishTargetWpm: c.cpctConfig?.englishTargetWpm ?? 30,
+        hindiTargetWpm: c.cpctConfig?.hindiTargetWpm ?? 20,
+        examRuleNotes:
+          c.cpctConfig?.examRuleNotes ||
+          'Configurable according to latest official MP CPCT guidelines.',
+      },
     });
     setError('');
     setModalOpen(true);
+  }
+
+  function addSemester() {
+    const nextNum = form.semesters.length + 1;
+    setForm({
+      ...form,
+      semesters: [
+        ...form.semesters,
+        { semesterNumber: nextNum, title: `Semester ${nextNum}`, subjectsText: '' },
+      ],
+    });
+  }
+
+  function updateSemester(idx, patch) {
+    const next = [...form.semesters];
+    next[idx] = { ...next[idx], ...patch };
+    setForm({ ...form, semesters: next });
+  }
+
+  function removeSemester(idx) {
+    const next = form.semesters
+      .filter((_, i) => i !== idx)
+      .map((s, i) => ({ ...s, semesterNumber: i + 1 }));
+    setForm({ ...form, semesters: next });
   }
 
   async function handleSave(e) {
     e.preventDefault();
     setError('');
     const payload = {
-      ...form,
+      title: form.title,
+      shortName: form.shortName,
+      code: form.code,
+      programType: form.programType,
+      durationLabel: form.durationLabel,
       totalFee: Number(form.totalFee || 0),
       registrationFee: Number(form.registrationFee || 0),
+      eligibility: form.eligibility,
+      description: form.description,
+      academicRuleNotes: form.academicRuleNotes,
+      isPublished: form.isPublished,
       highlights: form.highlightsText
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
+      semesters: form.semesters
+        .filter((s) => s.title.trim())
+        .map((s, idx) => ({
+          semesterNumber: idx + 1,
+          title: s.title.trim(),
+          subjects: s.subjectsText
+            .split('\n')
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .map((name) => ({ name, hasPractical: true })),
+        })),
+      ...(form.programType === 'cpct'
+        ? {
+            cpctConfig: {
+              englishTargetWpm: Number(form.cpctConfig?.englishTargetWpm || 30),
+              hindiTargetWpm: Number(form.cpctConfig?.hindiTargetWpm || 20),
+              examRuleNotes: form.cpctConfig?.examRuleNotes || '',
+            },
+          }
+        : {}),
     };
+
     try {
       if (editing) {
         await adminApi.updateCourse(editing._id, payload);
@@ -115,7 +186,7 @@ export function CoursesPage() {
           <div>
             <h2 className="text-2xl font-bold text-slate-900">Course Management</h2>
             <p className="text-sm text-slate-500">
-              Manage MP CPCT, DCA, PGDCA &amp; custom programs shown on the public website.
+              Configure MP CPCT, DCA, PGDCA syllabus, semesters, fees &amp; eligibility.
             </p>
           </div>
         </div>
@@ -190,7 +261,7 @@ export function CoursesPage() {
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Course' : 'Add Course'} maxWidth="max-w-2xl">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Course & Syllabus' : 'Add Course'} maxWidth="max-w-2xl">
         <form onSubmit={handleSave} className="space-y-4">
           {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -236,9 +307,105 @@ export function CoursesPage() {
             <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputClass} />
           </div>
 
+          {form.programType === 'cpct' && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+              <p className="text-xs font-bold text-brand-700">CPCT Speed &amp; Rule Configuration</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">English Target WPM</label>
+                  <input
+                    type="number"
+                    min="10"
+                    value={form.cpctConfig.englishTargetWpm}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        cpctConfig: { ...form.cpctConfig, englishTargetWpm: e.target.value },
+                      })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">Hindi Target WPM</label>
+                  <input
+                    type="number"
+                    min="10"
+                    value={form.cpctConfig.hindiTargetWpm}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        cpctConfig: { ...form.cpctConfig, hindiTargetWpm: e.target.value },
+                      })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <input
+                value={form.cpctConfig.examRuleNotes}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cpctConfig: { ...form.cpctConfig, examRuleNotes: e.target.value },
+                  })
+                }
+                placeholder="CPCT rule notes..."
+                className={inputClass}
+              />
+            </div>
+          )}
+
+          {/* Configurable Semesters / Modules Syllabus Builder */}
+          <div className="space-y-3 rounded-xl border border-slate-200 p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-800">
+                Configurable Semesters &amp; Subjects
+              </span>
+              <button
+                type="button"
+                onClick={addSemester}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-brand-600 hover:bg-indigo-100"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Semester / Module
+              </button>
+            </div>
+            {form.semesters.length === 0 ? (
+              <p className="text-xs text-slate-400">No semesters configured yet. Click Add above.</p>
+            ) : (
+              form.semesters.map((sem, idx) => (
+                <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={sem.title}
+                      onChange={(e) => updateSemester(idx, { title: e.target.value })}
+                      placeholder={`Semester ${idx + 1} Title`}
+                      className={inputClass}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeSemester(idx)}
+                      className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"
+                      title="Remove semester"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={sem.subjectsText}
+                    onChange={(e) => updateSemester(idx, { subjectsText: e.target.value })}
+                    placeholder="Subjects in this semester (one subject per line)..."
+                    className={inputClass}
+                  />
+                </div>
+              ))
+            )}
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">Highlights (One per line)</label>
-            <textarea rows={3} value={form.highlightsText} onChange={(e) => setForm({ ...form, highlightsText: e.target.value })} className={inputClass} />
+            <textarea rows={2} value={form.highlightsText} onChange={(e) => setForm({ ...form, highlightsText: e.target.value })} className={inputClass} />
           </div>
 
           <div>
